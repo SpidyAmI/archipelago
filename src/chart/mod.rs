@@ -1,174 +1,196 @@
-use geometry::{Cell, DefaultMap, Direction};
+mod world_map;
+
+use crate::chart::world_map::WorldMap;
+use clues::Clue;
+use geometry::{Cell, Map};
+use island::island::Island;
 use shared::{IslandId, Params, Round, Seed, ShipId};
-use std::collections::HashMap;
-use wind::wind_at;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Debug;
 
-// TODO: Types to implement
+// TODO Types to implement
 struct GenError {}
-
-#[non_exhaustive]
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum Action {
-    Move { to: Cell },
-    Moor { island: IslandId },
-    AskClue,
-    Bombard { target: ShipId },
-    ProposeAlliance { to: ShipId },
-    AcceptAlliance { proposer: ShipId },
-    BreakAlliance,
-    Declare,
-    Hold,
-}
-
-struct ValidatedAction {
-    action: Action,
-    ship_id: ShipId,
-}
-
-struct Rejection {}
-
+struct Action {}
 struct Event {
     message: String,
 }
-
+struct ValidatedAction {}
+struct Rejection {}
 struct ShipView {}
 struct SpectatorView {}
 struct Outcome {}
 
-struct Chart {
-    map: DefaultMap,
-    // Discuss with the team: using a fixed-size array doesn't make much sense here
-    ship_position: [Option<Cell>; 6],
-    ship_position_provvisorio: HashMap<ShipId, Cell>,
-    // Same applies to the islands
-    moored_ships_status: HashMap<ShipId, Option<(IslandId, Round)>>,
-    log: Vec<Event>,
-    // Added by Francesco
-    treasure_cell: Cell,
-    round: Round,
-    round_cap: Round,
-    is_eneded: bool,
-    // Added for wind mechanics
-    wind_seed: Seed,
-    direction: Direction,
+pub struct Report {
+    pub to: BTreeSet<ShipId>,
+    pub event: Event,
+}
+pub trait Chart: Sized {
+    type ValidatedAction: Debug;
+    fn generate(seed: Seed, params: &Params) -> Result<Self, GenError>;
+    /// Decide whether an action is legal. The only way to obtain a ValidatedAction.
+    fn validate(&self, ship: ShipId, action: &Action) -> Result<Self::ValidatedAction, Rejection>;
+    /// Apply an already validated action. Cannot fail.
+    fn apply(&mut self, action: Self::ValidatedAction) -> Vec<Report>;
+    /// End of round: the round number advances and the Islands take their turn.
+    fn advance_round(&mut self) -> Vec<Report>;
+    /// What a Ship is permitted to see.
+    fn view_for(&self, ship: ShipId) -> Option<ShipView>;
+    /// What a spectator sees: everything.
+    fn spectator_view(&self) -> SpectatorView;
+    fn outcome(&self) -> Option<Outcome>;
+    fn params(&self) -> Params;
+    fn map(&self) -> &impl Map;
+    fn weather_seed(&self) -> Seed;
+    fn round(&self) -> Round;
 }
 
-impl Chart {
-    pub fn generate(seed: Seed, params: &Params) -> Result<Chart, GenError> {
-        // TODO(@TizioGrigio0)
+pub struct MooringInfo {
+    pub island: IslandId,
+    pub rounds_waited: u32,
+}
+
+pub enum ShipStatus {
+    Afloat {
+        position: Cell,
+        hull: u32,
+        moored: Option<MooringInfo>,
+        ally: Option<ShipId>,
+        outgoing_proposal: Option<ShipId>,
+        owned_clues: BTreeSet<Clue>,
+    },
+    Sunk {
+        sunk_round: Round,
+        full_strength_clues_at_sinking: usize,
+    },
+}
+
+pub struct WorldChart<M: Map = WorldMap> {
+    // Map and params
+    map: M,
+    params: Params,
+
+    ships: BTreeMap<ShipId, ShipStatus>,
+    islands: BTreeMap<IslandId, Box<dyn Island>>,
+
+    // Secrets and original clues
+    treasure: Cell,
+    original_clues: BTreeSet<Clue>, // Max strenght clues generated at the start
+
+    // Status of turn and weather
+    round: Round,
+    weather_seed: Seed, // A different seed from the one used to generate the map
+
+    game_end: Option<GameEndReason>,
+
+    // History
+    log: Vec<Report>,
+}
+
+pub enum GameEndReason {
+    Declared { winner: ShipId, round: Round },
+    RoundCapReached,
+    AllShipsSunk { round: Round },
+}
+
+impl Chart for WorldChart {
+    type ValidatedAction = ();
+
+    fn generate(seed: Seed, params: &Params) -> Result<Self, GenError> {
+        todo!()
+    } //TODO
+
+    fn validate(&self, ship: ShipId, action: &Action) -> Result<Self::ValidatedAction, Rejection> {
+        //TODO(@SpidyAml)
         todo!()
     }
 
-    pub fn validate(&self, ship: ShipId, action: &Action) -> Result<ValidatedAction, Rejection> {
-        // TODO(@SpidyAml)
+    fn apply(&mut self, action: Self::ValidatedAction) -> Vec<Report> {
         todo!()
     }
 
-    pub fn apply(&mut self, action: ValidatedAction) -> Vec<Event> {
-        // TODO(@Fr4nk40016)
-        let mut events_vec: Vec<Event> = Vec::new();
+    fn advance_round(&mut self) -> Vec<Report> {
+        let mut report_advance: Vec<Report> = Vec::new();
 
-        match action.action {
-            Action::Move { to } => {
-                let ship_pos = self.ship_position_provvisorio.get_mut(&action.ship_id);
-                if let Some(ship_pos_unwrapped) = ship_pos {
-                    *ship_pos_unwrapped = to;
-                }
-
-                events_vec.push(Event {
-                    message: format!("The ship {:?} moved to {:?}", &action.ship_id, &to),
-                })
-            }
-            Action::Moor { island } => {
-                // Clarify whether only one ship can be moored at a given island at a time
-                self.moored_ships_status.insert(action.ship_id, Some((island, 0)));
-
-                events_vec.push(Event {
-                    message: format!("The ship {:?} is moored in the island {:?}", &action.ship_id, &island),
-                })
-            }
-            Action::AskClue => {
-                todo!("Wait for Island implementation")
-            }
-            Action::Bombard { target } => {
-                todo!("Wait for Ship implementation")
-            }
-            Action::ProposeAlliance { to } => {
-                todo!("Wait for Alliance implementation")
-            }
-            Action::AcceptAlliance { proposer } => {
-                todo!("Wait for Ship trait implementation")
-            }
-            Action::BreakAlliance => {
-                todo!("Wait for Ship implementation")
-            }
-            Action::Declare => {
-                if let Some(ship_position) = self.ship_position_provvisorio.get(&action.ship_id) {
-                    if *ship_position == self.treasure_cell {
-                        self.is_eneded = true;
-                        events_vec.push(Event {
-                            message: format!("The ship {:?} found the treasure", action.ship_id),
-                        });
-                        todo!("Determine what happens once the treasure is found");
-                    } else {
-                        events_vec.push(Event {
-                            message: format!("The ship {:?} did not find the treasure", action.ship_id),
-                        });
-                        todo!("Determine what happens if the treasure is not found")
-                    }
-                }
-            }
-            Action::Hold => events_vec.push(Event {
-                message: format!("The ship {:?} holds", action.ship_id),
-            }),
-        }
-
-        events_vec
-    }
-
-    /// Ends the current round: advances the round number and lets the islands take their turn.
-    ///
-    /// This function performs 3 steps in a fixed order:
-    /// - Increments the round number so the wind updates to its new value.
-    /// - Gives every island its turn (in descending order of identifier).
-    /// - Determines whether the game has ended.
-    ///
-    /// # Arguments
-    /// * `self` - The game chart.
-    ///
-    /// # Returns
-    /// A `Vec<Event>` containing the log of events that occurred.
-    pub fn advance_round(&mut self) -> Vec<Event> {
+        // Increase the round number therefore the wind direction gets updated.
         self.round += 1;
+        report_advance.push(Report {
+            to: self.ships.iter().map(|(id, _)| *id).collect(),
+            event: Event {
+                message: format!("The round as advanced at {}", self.round),
+            },
+        });
 
-        // Update wind direction
-        self.direction = wind_at(self.wind_seed, self.round);
-
-        // Give every island its turn
-        for (_island, round) in self.moored_ships_status.values_mut().flatten() {
-            *round += 1;
+        // Assign every Island its round
+        for (id, status) in self.ships.iter_mut() {
+            match status {
+                ShipStatus::Afloat {
+                    moored: Some(island), ..
+                } => {
+                    island.rounds_waited += 1;
+                    report_advance.push(Report {
+                        to: BTreeSet::from([*id]),
+                        event: Event {
+                            message: format!(
+                                "Ship {:?} is moored at {:?} island since {:?} rounds",
+                                id, island.island, island.rounds_waited
+                            ),
+                        },
+                    })
+                }
+                _ => {}
+            }
         }
 
-        if self.is_eneded || self.round >= self.round_cap {
-            todo!("Handle game over state");
-        }
+        // Check of all the ending conditions
+        // ALL SHIPS ARE SUNK
 
-        // Verify if the game has ended
-        todo!("Return the vec event after deciding the correct messages")
-    }
+        let are_all_sunk = self.ships.iter().fold(true, |b, (_, status)| {
+            b && match status {
+                ShipStatus::Afloat { .. } => true,
+                ShipStatus::Sunk { .. } => false,
+            }
+        });
 
-    pub fn view_for(&self, ship: ShipId) -> ShipView {
-        // TODO(@Davide)
+        let is_round_limit_exceeded = self.round >= self.params.round_cap;
+
+        // The apply() function update the GameEndingReason and the advance_round() understand it
+        let someone_won = match self.game_end {
+            Some(GameEndReason::Declared { .. }) => true,
+            _ => false,
+        };
+
+        //TODO(@Fr4nk40016)
         todo!()
     }
 
-    pub fn spectator_view(&self) -> SpectatorView {
-        // TODO(@SpidyAml)
+    fn view_for(&self, ship: ShipId) -> Option<ShipView> {
+        //TODO(@Davide)
         todo!()
     }
 
-    pub fn outcome(&self) -> Option<Outcome> {
-        // TODO(@Davide)
+    fn spectator_view(&self) -> SpectatorView {
+        //TODO(@SpidyAml)
+        todo!()
+    }
+
+    fn outcome(&self) -> Option<Outcome> {
+        //TODO(@Davide)
+        todo!()
+    }
+
+    fn params(&self) -> Params {
+        todo!()
+    }
+
+    fn map(&self) -> &impl Map {
+        &self.map
+    }
+
+    fn weather_seed(&self) -> Seed {
+        todo!()
+    }
+
+    fn round(&self) -> Round {
         todo!()
     }
 }
