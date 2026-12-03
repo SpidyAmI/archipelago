@@ -6,7 +6,7 @@ use geometry::{Cell, Map};
 use island::island::Island;
 use shared::{IslandId, Params, Round, Seed, ShipId};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Debug;
+use std::fmt::{format, Debug};
 
 // TODO Types to implement
 struct GenError {}
@@ -114,53 +114,72 @@ impl Chart for WorldChart {
         // Increase the round number therefore the wind direction gets updated.
         self.round += 1;
         report_advance.push(Report {
-            to: self.ships.iter().map(|(id, _)| *id).collect(),
+            to: self.ships
+                .iter()
+                .filter(|(_, status)| {matches!(status, ShipStatus::Afloat {..})})
+                .map(|(id, _)| *id)
+                .collect(),
             event: Event {
                 message: format!("The round as advanced at {}", self.round),
             },
         });
 
-        // Assign every Island its round
-        for (id, status) in self.ships.iter_mut() {
-            match status {
-                ShipStatus::Afloat {
-                    moored: Some(island), ..
-                } => {
-                    island.rounds_waited += 1;
-                    report_advance.push(Report {
-                        to: BTreeSet::from([*id]),
-                        event: Event {
-                            message: format!(
-                                "Ship {:?} is moored at {:?} island since {:?} rounds",
-                                id, island.island, island.rounds_waited
-                            ),
-                        },
-                    })
-                }
-                _ => {}
-            }
-        }
+        // Advance every island turn
+        self.islands.iter_mut().for_each(|(_, island)| {island.round_advance(self.round)});
 
         // Check of all the ending conditions
         // ALL SHIPS ARE SUNK
 
-        let are_all_sunk = self.ships.iter().fold(true, |b, (_, status)| {
-            b && match status {
-                ShipStatus::Afloat { .. } => true,
-                ShipStatus::Sunk { .. } => false,
-            }
-        });
 
-        let is_round_limit_exceeded = self.round >= self.params.round_cap;
+
+
 
         // The apply() function update the GameEndingReason and the advance_round() understand it
-        let someone_won = match self.game_end {
-            Some(GameEndReason::Declared { .. }) => true,
-            _ => false,
-        };
+        match &self.game_end {
+            None => {
+                if self.ships.values().all(|s| matches!(s, ShipStatus::Sunk {..}))
+                {
+                    self.game_end = Some(GameEndReason::AllShipsSunk { round: self.round });
+                    report_advance.push(Report{
+                                    to: self.ships
+                                        .iter()
+                                        .filter(|(_, status)| {matches!(status, ShipStatus::Afloat {..})})
+                                        .map(|(id, _)| *id)
+                                        .collect(),
+                                    event: Event {
+                                        message: format!("Tutte le navi sono affondate nel round {:?}!", self.round),
+                                    },
+                                })
 
-        //TODO(@Fr4nk40016)
-        todo!()
+                }else if self.round >= self.params.round_cap{
+                    self.game_end = Some(GameEndReason::RoundCapReached);
+                    // Message for the log
+                    report_advance.push(Report{
+                        to: self.ships
+                            .iter()
+                            .filter(|(_, status)| {matches!(status, ShipStatus::Afloat {..})})
+                            .map(|(id, _)| *id)
+                            .collect(),
+                        event: Event {
+                            message: "Il round limite è stato raggiunto!".to_string(),
+                        },
+                    })
+                }
+            }
+            Some(GameEndReason::Declared { winner, round }) => {
+                report_advance.push(Report{
+                                to: self.ships.iter().map(|(id, _)| {
+                                    *id
+                                }).collect(),
+                                event: Event {
+                                    message: format!("La nave {:?} ha trovato il tesoro nel round {:?}! Il gioco è concluso", winner, round),
+                                },
+                            })
+            },
+            _ => {}
+        }
+
+        report_advance
     }
 
     fn view_for(&self, ship: ShipId) -> Option<ShipView> {
