@@ -5,17 +5,9 @@ version = 4
 [[package]]
 name = "ap-2026-common-code-clues"
 version = "0.1.0"
-source = "git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=clues-feat-implementation#ced611ecd3b01956702f31406d33a155e134fab6"
-dependencies = [
- "ap-2026-common-code-geometry 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=clues-feat-implementation)",
-]
-
-[[package]]
-name = "ap-2026-common-code-clues"
-version = "0.1.0"
 source = "git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main#940ae812debc50841638c35f149efcbef7619202"
 dependencies = [
- "ap-2026-common-code-geometry 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main)",
+ "ap-2026-common-code-geometry",
 ]
 
 [[package]]
@@ -26,18 +18,9 @@ source = "git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.gi
 [[package]]
 name = "ap-2026-common-code-geometry"
 version = "0.1.0"
-source = "git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=clues-feat-implementation#ced611ecd3b01956702f31406d33a155e134fab6"
-dependencies = [
- "ap-2026-common-code-shared 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=clues-feat-implementation)",
- "thiserror",
-]
-
-[[package]]
-name = "ap-2026-common-code-geometry"
-version = "0.1.0"
 source = "git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main#940ae812debc50841638c35f149efcbef7619202"
 dependencies = [
- "ap-2026-common-code-shared 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main)",
+ "ap-2026-common-code-shared",
  "thiserror",
 ]
 
@@ -46,19 +29,14 @@ name = "ap-2026-common-code-islandtrait"
 version = "0.1.0"
 source = "git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main#940ae812debc50841638c35f149efcbef7619202"
 dependencies = [
- "ap-2026-common-code-clues 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main)",
- "ap-2026-common-code-shared 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main)",
+ "ap-2026-common-code-clues",
+ "ap-2026-common-code-shared",
 ]
 
 [[package]]
 name = "ap-2026-common-code-messages"
 version = "0.1.0"
 source = "git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main#940ae812debc50841638c35f149efcbef7619202"
-
-[[package]]
-name = "ap-2026-common-code-shared"
-version = "0.1.0"
-source = "git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=clues-feat-implementation#ced611ecd3b01956702f31406d33a155e134fab6"
 
 [[package]]
 name = "ap-2026-common-code-shared"
@@ -70,8 +48,8 @@ name = "ap-2026-common-code-wind"
 version = "0.1.0"
 source = "git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main#940ae812debc50841638c35f149efcbef7619202"
 dependencies = [
- "ap-2026-common-code-geometry 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main)",
- "ap-2026-common-code-shared 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main)",
+ "ap-2026-common-code-geometry",
+ "ap-2026-common-code-shared",
  "rand",
 ]
 
@@ -79,12 +57,12 @@ dependencies = [
 name = "archipelago"
 version = "0.1.0"
 dependencies = [
- "ap-2026-common-code-clues 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=clues-feat-implementation)",
+ "ap-2026-common-code-clues",
  "ap-2026-common-code-conformance",
- "ap-2026-common-code-geometry 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main)",
+ "ap-2026-common-code-geometry",
  "ap-2026-common-code-islandtrait",
  "ap-2026-common-code-messages",
- "ap-2026-common-code-shared 0.1.0 (git+https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git?branch=main)",
+ "ap-2026-common-code-shared",
  "ap-2026-common-code-wind",
 ]
 
