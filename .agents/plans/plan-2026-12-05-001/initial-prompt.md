@@ -1,0 +1,1 @@
+/plan aggiungimi alle varie possibilità della funzione apply() i vari messaggi per il report. Fammi un piano e inoltre leggi bene dal main e dal protocol chi deve essere notificato per ogni cosa. Non pianificare di moficare altro.
