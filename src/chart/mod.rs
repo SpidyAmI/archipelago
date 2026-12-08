@@ -114,6 +114,132 @@ pub enum GameEndReason {
     AllShipsSunk { round: Round },
 }
 
+enum SinkingCause {
+    Bombard { attacker: ShipId },
+    Rocks,
+}
+
+struct SunkCleanup {
+    position: Cell, // se serve per la visibilità dei Report
+    moored: Option<MooringInfo>,
+    ally: Option<ShipId>,
+    incoming_proposal: Option<ShipId>,
+    outgoing_proposal: Option<ShipId>,
+    stolen_clues: BTreeSet<Clue>,
+}
+
+impl WorldChart {
+    /// Transitions `victim` to `ShipStatus::Sunk`, cleans up its relations,
+    /// transfers clues if caused by bombardment, and appends visibility-filtered reports.
+    fn sink_ship(&mut self, victim: ShipId, cause: SinkingCause, report_apply: &mut Vec<Report>) {
+        let mut cleanup: Option<SunkCleanup> = None;
+
+        if let Some(target_ship) = self.ships.get_mut(&victim) {
+            if let ShipStatus::Afloat {
+                moored,
+                owned_clues,
+                incoming_proposal,
+                outgoing_proposal,
+                ally,
+                position,
+                ..
+            } = target_ship
+            {
+                cleanup = Some(SunkCleanup {
+                    position: *position,
+                    moored: moored.clone(),
+                    ally: *ally,
+                    incoming_proposal: *incoming_proposal,
+                    outgoing_proposal: *outgoing_proposal,
+                    stolen_clues: owned_clues.clone(),
+                });
+                let clues_count = owned_clues.iter().filter(|x| self.original_clues.contains(x)).count();
+                *target_ship = ShipStatus::Sunk {
+                    sunk_round: self.round,
+                    full_strength_clues_at_sinking: clues_count,
+                };
+            }
+        }
+
+        let Some(cleanup) = cleanup else {
+            return;
+        };
+
+        // Cleanup of the ally
+        if let Some(ally_id) = cleanup.ally {
+            if let Some(ShipStatus::Afloat { ally, .. }) = self.ships.get_mut(&ally_id) {
+                *ally = None;
+            }
+        }
+
+        // Cleanup of the incoming proposal
+        if let Some(incoming_proposal_id) = cleanup.incoming_proposal {
+            if let Some(ShipStatus::Afloat { outgoing_proposal, .. }) = self.ships.get_mut(&incoming_proposal_id) {
+                *outgoing_proposal = None;
+            }
+        }
+
+        // Cleanup of the outgoing proposal
+        if let Some(outgoing_proposal_id) = cleanup.outgoing_proposal {
+            if let Some(ShipStatus::Afloat { incoming_proposal, .. }) = self.ships.get_mut(&outgoing_proposal_id) {
+                *incoming_proposal = None;
+            }
+        }
+
+        // Transfer of the owned clues
+        if let SinkingCause::Bombard { attacker } = cause {
+            if let Some(ShipStatus::Afloat { owned_clues, .. }) = self.ships.get_mut(&attacker) {
+                owned_clues.extend(cleanup.stolen_clues);
+            }
+        }
+
+        // Report to attacker (hit and sunk)
+        if let SinkingCause::Bombard { attacker } = cause {
+            report_apply.push(Report::new(
+                BTreeSet::from([attacker]),
+                format!("The ship {:?} hit and sunk {:?}", attacker, victim),
+            ));
+        }
+
+        // Report to victim and onlookers who can see the victim's cell (directly or via ally)
+        let mut witnesses = BTreeSet::from([victim]);
+        for (ship_id, status) in &self.ships {
+            let excluded = match cause {
+                SinkingCause::Bombard { attacker } => *ship_id == attacker || *ship_id == victim,
+                SinkingCause::Rocks => *ship_id == victim,
+            };
+            if excluded {
+                continue;
+            }
+            if let ShipStatus::Afloat { position, ally, .. } = status {
+                let can_see = geometry::visible(&self.map, *position, cleanup.position, self.params.vision_range);
+                let ally_can_see = ally.is_some_and(|ally_id| {
+                    matches!(
+                        self.ships.get(&ally_id),
+                        Some(ShipStatus::Afloat { position: ally_pos, .. })
+                            if geometry::visible(
+                                &self.map,
+                                *ally_pos,
+                                cleanup.position,
+                                self.params.vision_range,
+                            )
+                    )
+                });
+                if can_see || ally_can_see {
+                    witnesses.insert(*ship_id);
+                }
+            }
+        }
+        let msg = match cause {
+            SinkingCause::Bombard { attacker } => {
+                format!("The ship {:?} fired at {:?} and sunk it", attacker, victim)
+            }
+            SinkingCause::Rocks => format!("The ship {:?} sunk on the rocks", victim),
+        };
+        report_apply.push(Report::new(witnesses, msg));
+    }
+}
+
 impl Chart for WorldChart {
     type ValidatedAction = (ShipId, Action);
 
@@ -133,19 +259,21 @@ impl Chart for WorldChart {
 
         match action.1 {
             Action::Move { to } => {
-                let ship_status = self.ships.get_mut(&action.0).unwrap();
-                match ship_status {
-                    ShipStatus::Afloat { position, moored, .. } => {
-                        *position = to;
-                        match moored {
-                            Some(info) => {
-                                let island = self.islands.get_mut(&info.island).unwrap();
-                                island.leave_berth(action.0);
+                if let Some(ship_status) = self.ships.get_mut(&action.0) {
+                    match ship_status {
+                        ShipStatus::Afloat { position, moored, .. } => {
+                            *position = to;
+                            match moored {
+                                Some(info) => {
+                                    if let Some(island) = self.islands.get_mut(&info.island) {
+                                        island.leave_berth(action.0);
+                                    }
+                                }
+                                None => {}
                             }
-                            None => {}
                         }
+                        _ => {}
                     }
-                    _ => {}
                 }
 
                 report_apply.push(Report::new(
@@ -154,227 +282,120 @@ impl Chart for WorldChart {
                 ));
             }
             Action::Moor { island } => {
-                let ship_status = self.ships.get_mut(&action.0).unwrap();
-                match ship_status {
-                    ShipStatus::Afloat { moored, .. } => *moored = Some(MooringInfo { island }),
-                    _ => {}
+                if let Some(ship_status) = self.ships.get_mut(&action.0) {
+                    match ship_status {
+                        ShipStatus::Afloat { moored, .. } => *moored = Some(MooringInfo { island }),
+                        _ => {}
+                    }
                 }
-                self.islands.get_mut(&island).unwrap().moor(action.0);
+                if let Some(island_ref) = self.islands.get_mut(&island) {
+                    island_ref.moor(action.0);
+                }
                 report_apply.push(Report::new(
                     BTreeSet::from([action.0]),
                     format!("The ship {:?} is now moored at island {:?}", action.0, island),
                 ));
             }
             Action::AskClue => {
-                let ship_status = self.ships.get_mut(&action.0).unwrap();
-                match ship_status {
-                    ShipStatus::Afloat {
-                        moored, owned_clues, ..
-                    } => {
-                        if let Some(mooring_info) = moored {
-                            let island_id = &mooring_info.island;
-                            let response = self.islands.get_mut(island_id).unwrap().ask_clue(action.0);
-                            match response {
-                                IslandResponse::Respond(clue) => {
-                                    owned_clues.insert(clue);
-                                    report_apply.push(Report::new(
-                                        BTreeSet::from([action.0]),
-                                        format!("The ship {:?} received this clue {:?}", action.0, clue),
-                                    ));
+                if let Some(ship_status) = self.ships.get_mut(&action.0) {
+                    match ship_status {
+                        ShipStatus::Afloat {
+                            moored, owned_clues, ..
+                        } => {
+                            if let Some(mooring_info) = moored {
+                                let island_id = &mooring_info.island;
+                                if let Some(island) = self.islands.get_mut(island_id) {
+                                    let response = island.ask_clue(action.0);
+                                    match response {
+                                        IslandResponse::Respond(clue) => {
+                                            owned_clues.insert(clue);
+                                            report_apply.push(Report::new(
+                                                BTreeSet::from([action.0]),
+                                                format!("The ship {:?} received this clue {:?}", action.0, clue),
+                                            ));
+                                        }
+                                        IslandResponse::Refused => report_apply.push(Report::new(
+                                            BTreeSet::from([action.0]),
+                                            format!("The ship {:?} has been refused by island {:?}", action.0, island_id),
+                                        )),
+                                        IslandResponse::Wait(round_to_wait) => {
+                                            report_apply.push(Report::new(
+                                                BTreeSet::from([action.0]),
+                                                format!(
+                                                    "The ship {:?} must wait {:?} at island {:?}",
+                                                    action.0, round_to_wait, island_id
+                                                ),
+                                            ));
+                                        }
+                                        IslandResponse::NothingMore => report_apply.push(Report::new(
+                                            BTreeSet::from([action.0]),
+                                            format!(
+                                                "The {:?} ship has already received the full strength clue by the {:?} island",
+                                                action.0, island_id
+                                            ),
+                                        )),
+                                        _ => {}
+                                    }
                                 }
-                                IslandResponse::Refused => report_apply.push(Report::new(
-                                    BTreeSet::from([action.0]),
-                                    format!("The ship {:?} has been refused by island {:?}", action.0, island_id),
-                                )),
-                                IslandResponse::Wait(round_to_wait) => {
-                                    report_apply.push(Report::new(
-                                        BTreeSet::from([action.0]),
-                                        format!(
-                                            "The ship {:?} must wait {:?} at island {:?}",
-                                            action.0, round_to_wait, island_id
-                                        ),
-                                    ));
-                                }
-                                IslandResponse::NothingMore => report_apply.push(Report::new(
-                                    BTreeSet::from([action.0]),
-                                    format!(
-                                        "The {:?} ship has already received the full strength clue by the {:?} island",
-                                        action.0, island_id
-                                    ),
-                                )),
-                                _ => {}
                             }
                         }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
             Action::Bombard { target } => {
-                struct SunkCleanup {
-                    position: Cell, // se serve per la visibilità dei Report
-                    moored: Option<MooringInfo>,
-                    ally: Option<ShipId>,
-                    incoming_proposal: Option<ShipId>,
-                    outgoing_proposal: Option<ShipId>,
-                    stolen_clues: BTreeSet<Clue>,
+                let mut sunk = false;
+                if let Some(ShipStatus::Afloat { hull, .. }) = self.ships.get_mut(&target) {
+                    *hull -= self.params.bombard_damage;
+                    if *hull <= 0 {
+                        sunk = true;
+                    }
                 }
 
-                let mut cleanup: Option<SunkCleanup> = None;
+                if sunk {
+                    self.sink_ship(target, SinkingCause::Bombard { attacker: action.0 }, &mut report_apply);
+                } else if let Some(ShipStatus::Afloat { hull, position, .. }) = self.ships.get(&target) {
+                    let remaining_hull = *hull;
+                    let target_pos = *position;
 
-                if let Some(target_ship) = self.ships.get_mut(&target) {
-                    if let ShipStatus::Afloat {
-                        hull,
-                        moored,
-                        owned_clues,
-                        incoming_proposal,
-                        outgoing_proposal,
-                        ally,
-                        position,
-                    } = target_ship
-                    {
-                        *hull -= self.params.bombard_damage;
-                        if *hull <= 0 {
-                            cleanup = Some(SunkCleanup {
-                                position: position.clone(),
-                                moored: moored.clone(),
-                                ally: ally.clone(),
-                                incoming_proposal: incoming_proposal.clone(),
-                                outgoing_proposal: outgoing_proposal.clone(),
-                                stolen_clues: owned_clues.clone(),
+                    // Report to attacker (hit, not sunk)
+                    report_apply.push(Report::new(
+                        BTreeSet::from([action.0]),
+                        format!(
+                            "The ship {:?} hit {:?} (remaining hull: {})",
+                            action.0, target, remaining_hull
+                        ),
+                    ));
+
+                    // Report to victim and onlookers who can see the victim's cell (directly or via ally)
+                    let mut witnesses = BTreeSet::from([target]);
+                    for (ship_id, status) in &self.ships {
+                        if *ship_id == action.0 || *ship_id == target {
+                            continue;
+                        }
+                        if let ShipStatus::Afloat { position, ally, .. } = status {
+                            let can_see = geometry::visible(&self.map, *position, target_pos, self.params.vision_range);
+                            let ally_can_see = ally.is_some_and(|ally_id| {
+                                matches!(
+                                    self.ships.get(&ally_id),
+                                    Some(ShipStatus::Afloat { position: ally_pos, .. })
+                                        if geometry::visible(
+                                            &self.map,
+                                            *ally_pos,
+                                            target_pos,
+                                            self.params.vision_range,
+                                        )
+                                )
                             });
-                            let clues_count = owned_clues.iter().filter(|x| self.original_clues.contains(x)).count();
-                            *target_ship = ShipStatus::Sunk {
-                                sunk_round: self.round,
-                                full_strength_clues_at_sinking: clues_count,
-                            };
+                            if can_see || ally_can_see {
+                                witnesses.insert(*ship_id);
+                            }
                         }
                     }
-
-                    if let Some(cleanup) = cleanup {
-                        // Cleanup of the ally
-                        if let Some(ally_id) = cleanup.ally {
-                            if let Some(ally_ship) = self.ships.get_mut(&ally_id) {
-                                if let ShipStatus::Afloat { ally, .. } = ally_ship {
-                                    *ally = None;
-                                }
-                            }
-                            if let Some(ShipStatus::Afloat { ally, .. }) = self.ships.get_mut(&action.0) {
-                                *ally = None;
-                            }
-                        }
-
-                        // cleanup of the incoming proposal
-                        if let Some(incoming_proposal_id) = cleanup.incoming_proposal {
-                            if let Some(incoming_proposal) = self.ships.get_mut(&incoming_proposal_id) {
-                                if let ShipStatus::Afloat { outgoing_proposal, .. } = incoming_proposal {
-                                    *outgoing_proposal = None;
-                                }
-                            }
-                            if let Some(ShipStatus::Afloat { incoming_proposal, .. }) = self.ships.get_mut(&action.0) {
-                                *incoming_proposal = None;
-                            }
-                        }
-
-                        // cleanup of the outgoing proposal
-                        if let Some(outgoing_proposal_id) = cleanup.outgoing_proposal {
-                            if let Some(outgoing_proposal) = self.ships.get_mut(&outgoing_proposal_id) {
-                                if let ShipStatus::Afloat { incoming_proposal, .. } = outgoing_proposal {
-                                    *incoming_proposal = None;
-                                }
-                            }
-                            if let Some(ShipStatus::Afloat { outgoing_proposal, .. }) = self.ships.get_mut(&action.0) {
-                                *outgoing_proposal = None;
-                            }
-                        }
-
-                        // transfer of the owned
-
-                        if let Some(target_ship) = self.ships.get_mut(&target) {
-                            if let ShipStatus::Afloat { owned_clues, .. } = target_ship {
-                                owned_clues.extend(cleanup.stolen_clues);
-                            }
-                        }
-
-                        // Report to attacker (hit and sunk)
-                        report_apply.push(Report::new(
-                            BTreeSet::from([action.0]),
-                            format!("The ship {:?} hit and sunk {:?}", action.0, target),
-                        ));
-
-                        // Report to victim and onlookers who can see the victim's cell (directly or via ally)
-                        let mut witnesses = BTreeSet::from([target]);
-                        for (ship_id, status) in &self.ships {
-                            if *ship_id == action.0 || *ship_id == target {
-                                continue;
-                            }
-                            if let ShipStatus::Afloat { position, ally, .. } = status {
-                                let can_see =
-                                    geometry::visible(&self.map, *position, cleanup.position, self.params.vision_range);
-                                let ally_can_see = ally.is_some_and(|ally_id| {
-                                    matches!(
-                                        self.ships.get(&ally_id),
-                                        Some(ShipStatus::Afloat { position: ally_pos, .. })
-                                            if geometry::visible(
-                                                &self.map,
-                                                *ally_pos,
-                                                cleanup.position,
-                                                self.params.vision_range,
-                                            )
-                                    )
-                                });
-                                if can_see || ally_can_see {
-                                    witnesses.insert(*ship_id);
-                                }
-                            }
-                        }
-                        report_apply.push(Report::new(
-                            witnesses,
-                            format!("The ship {:?} fired at {:?} and sunk it", action.0, target),
-                        ));
-                    } else if let Some(ShipStatus::Afloat { hull, position, .. }) = self.ships.get(&target) {
-                        let remaining_hull = *hull;
-                        let target_pos = *position;
-
-                        // Report to attacker (hit, not sunk)
-                        report_apply.push(Report::new(
-                            BTreeSet::from([action.0]),
-                            format!(
-                                "The ship {:?} hit {:?} (remaining hull: {})",
-                                action.0, target, remaining_hull
-                            ),
-                        ));
-
-                        // Report to victim and onlookers who can see the victim's cell (directly or via ally)
-                        let mut witnesses = BTreeSet::from([target]);
-                        for (ship_id, status) in &self.ships {
-                            if *ship_id == action.0 || *ship_id == target {
-                                continue;
-                            }
-                            if let ShipStatus::Afloat { position, ally, .. } = status {
-                                let can_see =
-                                    geometry::visible(&self.map, *position, target_pos, self.params.vision_range);
-                                let ally_can_see = ally.is_some_and(|ally_id| {
-                                    matches!(
-                                        self.ships.get(&ally_id),
-                                        Some(ShipStatus::Afloat { position: ally_pos, .. })
-                                            if geometry::visible(
-                                                &self.map,
-                                                *ally_pos,
-                                                target_pos,
-                                                self.params.vision_range,
-                                            )
-                                    )
-                                });
-                                if can_see || ally_can_see {
-                                    witnesses.insert(*ship_id);
-                                }
-                            }
-                        }
-                        report_apply.push(Report::new(
-                            witnesses,
-                            format!("The ship {:?} fired at {:?}", action.0, target),
-                        ));
-                    }
+                    report_apply.push(Report::new(
+                        witnesses,
+                        format!("The ship {:?} fired at {:?}", action.0, target),
+                    ));
                 } else {
                     // Target not found / missed
                     report_apply.push(Report::new(
