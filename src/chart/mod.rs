@@ -76,7 +76,7 @@ pub enum GameEndReason {
 impl Chart for WorldChart {
     type ValidatedAction = (); //TODO
     
-    fn generate(seed: Seed, params: &Params) -> Result<Chart, GenError> {
+    fn generate(seed: Seed, params: &Params) -> Result<WorldChart, GenError> {
         //TODO(@TizioGrigio0)
         todo!()
     }
