@@ -4,6 +4,7 @@ use crate::chart::world_map::WorldMap;
 use clues::Clue;
 use geometry::{Cell, Map, Terrain};
 use island::island::{Island, IslandResponse, OptionalServiceResponse};
+use messages::harness_prelude::Action;
 use shared::{IslandId, Params, Round, Seed, ShipId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
@@ -15,19 +16,6 @@ use views::{Event, Rejection, Report, ShipView, SpectatorView};
 pub struct GenError {}
 
 /// Action submitted by a Ship for a round.
-#[non_exhaustive]
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum Action {
-    Move { to: Cell },
-    Moor { island: IslandId },
-    AskClue,
-    Bombard { target: ShipId },
-    ProposeAlliance { to: ShipId },
-    AcceptAlliance { proposer: ShipId },
-    BreakAlliance,
-    Declare,
-    Hold,
-}
 
 /// Final outcome of a finished game.
 #[derive(Debug)]
@@ -490,6 +478,7 @@ impl Chart for WorldChart {
                 }
             }
             Action::Hold => {}
+            _ => {}
         }
 
         report_apply
