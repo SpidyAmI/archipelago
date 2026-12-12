@@ -1,5 +1,8 @@
 use geometry::{Cell, Map, MapError, Terrain};
+use shared::IslandId;
+use std::collections::BTreeSet;
 
+#[derive(Clone)]
 pub struct WorldMap {
     cells: Vec<(Cell, Terrain)>, // A list of all the cells in the grid
     radius: u32,                 // The radius of the grid
@@ -43,12 +46,26 @@ impl WorldMap {
             return Err(MapError::ErrCellDup);
         }
 
-        // Check for
         Ok(Self { radius, cells, starts })
     }
 
     pub fn cells(self) -> Vec<(Cell, Terrain)> {
         self.cells
+    }
+
+    /// Return a Vec that contains all the cells that the rules say are valid to generate things on at the start
+    pub fn valid_start_generation_cells(&self) -> BTreeSet<Cell> {
+        let corners = self.corners();
+        let invalid: Vec<Cell> = corners
+            .into_iter()
+            .flat_map(|c| std::iter::once(c).chain(Self::neighbors(c)))
+            .collect();
+
+        self.cells
+            .iter()
+            .map(|&(cell, _)| cell)
+            .filter(|cell| !invalid.contains(cell))
+            .collect()
     }
 
     const DIRS: [(i32, i32); 6] = [
@@ -96,8 +113,16 @@ impl WorldMap {
         }
     }
 
+    /// Returns all the cells of that island
+    pub fn get_island_cells(&self, island_id: IslandId) -> impl Iterator<Item = Cell> + '_ {
+        self.cells
+            .iter()
+            .filter(move |&(_, t)| *t == Terrain::Island(island_id))
+            .map(|&(c, _)| c)
+    }
+
     /// Returns an iterator of all the cells around it
-    pub fn neighbors(cell: Cell) -> impl Iterator<Item = Cell> {
+    fn neighbors(cell: Cell) -> impl Iterator<Item = Cell> {
         // Cell implements Copy, `move` copies into a new iterator
         Self::DIRS.into_iter().map(move |(dirs_q, dirs_r)| Cell {
             q: dirs_q + cell.q,
