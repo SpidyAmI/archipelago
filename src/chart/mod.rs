@@ -12,7 +12,7 @@ struct SpectatorView {}
 struct Outcome {}
 
 struct Chart {
-    map: Map,
+    map: Box<dyn Map>,
     ship_position: [Option<Cell>; 6],
     log: Vec<Event>,
 }
