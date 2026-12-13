@@ -39,7 +39,7 @@ impl Config {
     /// Creates the default configuration for `IllSinkYourMom` ship
     pub fn new_default() -> Self {
         Self {
-            starting_behaviour: BehaviourState::Prudent(Behaviour::<Prudent>::new()),
+            starting_behaviour: BehaviourState::Bold(Behaviour::<Bold>::new()),
             behaviour_locked: false,
         }
     }
@@ -81,10 +81,6 @@ impl IllSinkYourMom {
             roster,
             my_ship_id,
         }
-    }
-
-    pub fn config(&mut self) {
-        // Example of configurations could include fixing it to a single personality instead of it being "smart"
     }
 }
 
