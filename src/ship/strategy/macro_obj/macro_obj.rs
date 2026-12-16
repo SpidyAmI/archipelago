@@ -2,13 +2,13 @@
 
 use std::marker::PhantomData;
 
-pub struct Gathering {}
-pub struct Sabotage {}
+pub(crate) struct Gathering {}
+pub(crate) struct Sabotage {}
 
-pub struct Hunting {}
+pub(crate) struct Hunting {}
 
-pub struct Declaration {}
-pub struct Defensive {}
+pub(crate) struct Declaration {}
+pub(crate) struct Defensive {}
 
 impl ShipMacroObj for Gathering {}
 impl ShipMacroObj for Sabotage {}
@@ -16,9 +16,9 @@ impl ShipMacroObj for Hunting {}
 impl ShipMacroObj for Declaration {}
 impl ShipMacroObj for Defensive {}
 
-pub trait ShipMacroObj {}
+pub(crate) trait ShipMacroObj {}
 
-pub struct MacroObj<T: ShipMacroObj> {
+pub(crate) struct MacroObj<T: ShipMacroObj> {
     _marker: PhantomData<T>,
 }
 

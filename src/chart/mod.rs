@@ -11,14 +11,14 @@ struct ShipView {}
 struct SpectatorView {}
 struct Outcome {}
 
-struct Chart {
-    map: Map,
+struct Chart<M: Map> {
+    map: M,
     ship_position: [Option<Cell>; 6],
     log: Vec<Event>,
 }
 
-impl Chart {
-    pub fn generate(seed: Seed, params: &Params) -> Result<Chart, GenError> {
+impl<M: Map> Chart<M> {
+    pub fn generate(seed: Seed, params: &Params) -> Result<Chart<M>, GenError> {
         //TODO(@TizioGrigio0)
         todo!()
     }
