@@ -5,6 +5,7 @@ use geometry::Cell;
 use shared::{IslandId, ShipId};
 use std::collections::{BTreeMap, BTreeSet};
 
+// Will be borrowed every round to the new leaf
 pub(crate) struct Beliefs {
     pub treasure: Option<Cell>,
     pub valid_treasure_cells: BTreeSet<Cell>,
@@ -18,9 +19,9 @@ pub(crate) struct Beliefs {
     // TODO fix ..
     // Last position known can be derived based on where our ship spawned since ships are spawned clockwise
     // TODO ..
-    pub target_enemy: Option<(ShipId, Cell)>,
+    pub targetEnemy: Option<(ShipId, Cell)>,
     // tuple of island, cell and potential stay
-    pub target_island: Option<(IslandId, Cell, u32)>,
+    pub targetIsland: Option<(IslandId, Cell, u32)>,
     pub island_position: Vec<(IslandId, Cell)>,
     pub max_ships_hull: u32,
     pub total_rounds: u32,
@@ -32,5 +33,5 @@ pub(crate) struct Beliefs {
     pub to_ally: Option<ShipId>,
     pub to_betray: Option<(ShipId, Cell)>,
     pub incoming_proposals: BTreeSet<ShipId>,
-    pub ship_position: [Option<Cell>; 6],
+    pub ship_position: Vec<Option<Cell>>,
 }

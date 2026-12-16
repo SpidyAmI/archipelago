@@ -6,16 +6,21 @@ mod strategy;
 mod tactics;
 
 use crate::ship::strategy::behaviour::*;
+use crate::ship::strategy::big_controller::BigController;
 use crate::ship::strategy::diplomacy::*;
-use crate::ship::strategy::macro_obj::*;
+use crate::ship::strategy::macro_obj::macro_obj::{Gathering, MacroObj, MacroObjState};
 use geometry::Map;
-use messages::harness_prelude::{AdmiraltyToShip, ShipChannelManager};
+use messages::harness_prelude::{AdmiraltyToShip, ShipChannelManager, ShipMessageManager};
+use messages::harness_prelude::AdmiraltyToShip::Welcome;
+use messages::harness_prelude::CommsOutcome::Success;
 use shared::ShipId;
 use shiptrait::ship_trait::ShipTrait;
+use crate::ship::navigation::Navigator;
 
 // The ship name is "IllSinkYourMom". Until we get a better name we'll keep this one.
-struct IllSinkYourMom {
-    map: Box<dyn Map>,
+struct IllSinkYourMom<'a, M: Map> {
+    big_controller: BigController<'a, M>,
+    map: M,
     behaviour: BehaviourState,
     behaviour_locked: bool, // If we want to lock the behaviour to a single one we can do it through this
     macro_obj: MacroObjState,
@@ -53,8 +58,8 @@ impl Config {
     }
 }
 
-impl IllSinkYourMom {
-    fn new<T>(config: Config, welcome: AdmiraltyToShip<T>) -> Self {
+impl<'a, T: Map + Send + PartialEq + Clone> IllSinkYourMom<'a, T> {
+    fn new(config: Config, welcome: AdmiraltyToShip<T>, big_controller: BigController<'a, T>) -> Self {
         let (my_ship_id, roster, params, map, _) = match welcome {
             AdmiraltyToShip::Welcome {
                 ship,
@@ -64,11 +69,13 @@ impl IllSinkYourMom {
                 weather_seed,
             } => (ship, roster, params, map, weather_seed),
             _ => {
-                panic!(todo!())
+                todo!();
+                panic!()
             }
         };
 
         IllSinkYourMom {
+            big_controller,
             map,
             behaviour: config.starting_behaviour,
             behaviour_locked: config.behaviour_locked,
@@ -84,19 +91,57 @@ impl IllSinkYourMom {
     }
 }
 
-pub struct ProxyIllSinkYourMom<T: Map + Send + PartialEq + Clone> {
+pub struct ProxyIllSinkYourMom<'a, T: Map + Send + PartialEq + Clone> {
     channels: ShipChannelManager<T>,
-    ship: Option<IllSinkYourMom>,
+    ship: Option<IllSinkYourMom<'a, T>>,
 }
 
-impl<T> ShipTrait<T> for ProxyIllSinkYourMom<T> {
+impl<'a, T: Map + Send + PartialEq + Clone> ShipTrait<T> for ProxyIllSinkYourMom<'a, T> {
     fn new(channels: ShipChannelManager<T>) -> Self {
         ProxyIllSinkYourMom { channels, ship: None }
     }
 
     fn run(&mut self) {
         // When we receive the first message (that should be Welcome, we create the real ship and assign it to `ship`
-        todo!()
+        let Success(Some(message)) = self.channels.receive_from_admiralty() else {return;};
+
+        // Horrible temporary variables to structure the decision making normal iteration of the loop
+        // let (shipId, roaster, parameters, world_map, weatherSeed);
+        // let (roundActual, deadlineRoundMS, sw, tokenRound);
+
+        // Horrible temporary match to gather only useful variables, a similar match will be needed every round for each message type
+        match message {
+            AdmiraltyToShip::Welcome { ship, roster, params, map, weather_seed } => {
+                // shipId = ship;
+                // roaster = roster;
+                // parameters = params;
+                // world_map = map;
+                // weatherSeed = weather_seed;
+            }
+            AdmiraltyToShip::RoundOpen { round, deadline_ms, view, token } => {
+                // roundActual = round;
+                // deadlineRoundMS = deadline_ms;
+                // sw = view;
+                // tokenRound = token;
+            }
+            AdmiraltyToShip::RoundResult { .. } => {}
+            AdmiraltyToShip::GameOver { .. } => {}
+        }
+
+        // Try to initialize the ship and make a first iteration of controllers' loop gathering the turn'action
+        let mut real_ship: IllSinkYourMom<T>;
+        //    IllSinkYourMom::new(Config::new_default(), Welcome {
+        //     ship: /*shipId*/,
+        //     roster: /*roaster*/,
+        //     params: /*parameters.clone()*/,
+        //     map: /*world_map.clone()*/,
+        //     weather_seed: /*weatherSeed*/,
+        // }, BigController::new(/*sw, parameters, world_map.clone(), Navigator { map:world_map }*/));
+        //
+//      real_ship.big_controller.compute_round_decision();
+
+            todo!()
+
     }
 }
 

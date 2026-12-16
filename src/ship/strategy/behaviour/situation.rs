@@ -1,7 +1,7 @@
 use crate::ship::belief::Beliefs;
 use geometry::Cell;
 use shared::{Round, ShipId};
-use view::{ShipStatus, ShipView};
+use views::{ShipStatus, ShipView};
 
 /// Lightweight summary of a visible rival ship.
 #[derive(Debug, Clone)]

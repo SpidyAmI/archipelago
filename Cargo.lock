@@ -117,12 +117,14 @@ dependencies = [
  "ap-2026-common-code-clues",
  "ap-2026-common-code-conformance",
  "ap-2026-common-code-geometry",
+ "ap-2026-common-code-islandtrait",
  "ap-2026-common-code-logging",
  "ap-2026-common-code-messages",
  "ap-2026-common-code-shared",
  "ap-2026-common-code-shiptrait",
  "ap-2026-common-code-views",
  "ap-2026-common-code-wind",
+ "view",
 ]
 
 [[package]]
@@ -477,6 +479,12 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
+
+[[package]]
+name = "view"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b5e5ea116ad630f607d83303bde091acc996ed4b15d117f87a439d878dba92b"
 
 [[package]]
 name = "windows-link"

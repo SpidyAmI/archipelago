@@ -1,8 +1,8 @@
-pub(crate) mod controller;
+pub(crate) mod behaviour_controller;
 pub(crate) mod situation;
 
 use crate::ship::strategy::behaviour::situation::CurrentSituation;
-use crate::ship::strategy::macro_obj::MacroObjState;
+use crate::ship::strategy::macro_obj::macro_obj::MacroObjState;
 use std::marker::PhantomData;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
