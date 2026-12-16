@@ -14,3 +14,4 @@ views = { package = "ap-2026-common-code-views", git = "https://github.com/Share
 shiptrait = { package = "ap-2026-common-code-shiptrait", git = "https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git", branch = "main" }
 islandtrait = { package = "ap-2026-common-code-islandtrait", git = "https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git", branch = "main" }
 logging = { package = "ap-2026-common-code-logging", git = "https://github.com/SharedCode-UniTn-AP-2026/Common_Code-AP_2026.git", branch = "main" }
+view = "0.4.1"

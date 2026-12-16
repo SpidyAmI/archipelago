@@ -5,8 +5,7 @@ use geometry::Cell;
 use shared::{IslandId, ShipId};
 use std::collections::{BTreeMap, BTreeSet};
 
-
-// Will be borrowed every round to the new leaf 
+// Will be borrowed every round to the new leaf
 pub(crate) struct Beliefs {
     pub treasure: Option<Cell>,
     pub valid_treasure_cells: BTreeSet<Cell>,
@@ -28,10 +27,11 @@ pub(crate) struct Beliefs {
     pub total_rounds: u32,
     pub other_failed_declarations: u32,
     pub bombard_damage: u32,
+    pub bombard_range: u32,
     pub total_cells: u32,
     pub starting_clear_cells: u64,
     pub to_ally: Option<ShipId>,
     pub to_betray: Option<(ShipId, Cell)>,
     pub incoming_proposals: BTreeSet<ShipId>,
-    pub ship_position: [Option<Cell>; 6],
+    pub ship_position: Vec<Option<Cell>>,
 }

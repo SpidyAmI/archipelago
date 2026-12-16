@@ -3,18 +3,16 @@
 use crate::ship::belief::Beliefs;
 use crate::ship::navigation::NavigationTarget::{MaximalCautiousness, MaximalPriority, Suicide};
 use crate::ship::navigation::{NavigationTarget, Navigator};
-use crate::ship::strategy::macro_obj::{
-    Declaration, Defensive, Gathering, Hunting, Sabotage, ShipMacroObj,
-};
-use geometry::Cell;
+use crate::ship::strategy::macro_obj::macro_obj::{Declaration, Defensive, Gathering, Hunting, Sabotage, ShipMacroObj};
+use geometry::{Cell, Map};
 use messages::harness_prelude::Action;
 use messages::harness_prelude::Action::{
     AcceptAlliance, AskClue, Bombard, BreakAlliance, Declare, Hold, Moor, Move, ProposeAlliance,
 };
-use std::cmp::min_by_key;
 use std::marker::PhantomData;
 use views::ShipStatus;
 use views::ShipStatus::Afloat;
+
 pub(crate) struct Combat {}
 pub(crate) struct Seppuku {}
 pub(crate) struct Evade {}
@@ -31,26 +29,24 @@ impl AtomicAction for Islands {}
 impl AtomicAction for Claim {}
 impl AtomicAction for Alliances {}
 
-pub struct Leaf<M: ShipMacroObj, L: AtomicAction> {
-    _marker1: PhantomData<M>,
-    _marker2: PhantomData<L>,
-    beliefs: Beliefs,
+pub struct Leaf<'a, M: Map, S: ShipMacroObj, A: AtomicAction> {
+    _marker1: PhantomData<S>,
+    _marker2: PhantomData<A>,
+    beliefs: &'a mut Beliefs,
     ship_status: ShipStatus,
-    vision_range: u32,
-    bombard_range: u32,
-    navigator: Navigator,
+    navigator: Navigator<M>,
 }
 
 // Here starts Sabotage
 
-impl Leaf<Sabotage, Combat> {
+impl<'a, M: Map> Leaf<'a, M, Sabotage, Combat> {
     pub fn get_action(&mut self) -> Action {
         let Afloat { position, .. } = self.ship_status else {
             return Hold;
         };
 
         if let Some((to_betray, pos)) = self.beliefs.to_betray {
-            if position.distance(pos) < self.bombard_range {
+            if position.distance(pos) <= self.beliefs.bombard_range {
                 Bombard { target: to_betray }
             }
             // Otherwise we try to get closer
@@ -65,7 +61,7 @@ impl Leaf<Sabotage, Combat> {
     }
 }
 
-impl Leaf<Sabotage, Seppuku> {
+impl<'a, M: Map> Leaf<'a, M, Sabotage, Seppuku> {
     pub fn get_action(&mut self) -> Action {
         let Afloat { position, .. } = self.ship_status else {
             return Hold;
@@ -78,7 +74,7 @@ impl Leaf<Sabotage, Seppuku> {
 
 // Here starts Defensive
 
-impl Leaf<Defensive, Alliances> {
+impl<'a, M: Map> Leaf<'a, M, Defensive, Alliances> {
     pub fn get_action(&mut self) -> Action {
         let Afloat { ally, .. } = self.ship_status else {
             return Hold;
@@ -89,7 +85,7 @@ impl Leaf<Defensive, Alliances> {
     }
 }
 
-impl Leaf<Defensive, Evade> {
+impl<'a, M: Map> Leaf<'a, M, Defensive, Evade> {
     pub fn get_action(&mut self) -> Action {
         let Afloat {
             position, hull, moored, ..
@@ -125,14 +121,14 @@ impl Leaf<Defensive, Evade> {
 }
 
 // Here starts Hunting
-impl Leaf<Hunting, Combat> {
+impl<'a, M: Map> Leaf<'a, M, Hunting, Combat> {
     pub fn get_action(&mut self) -> Action {
         let Afloat { position, .. } = self.ship_status else {
             return Hold;
         };
         // If the enemy is in bombard_range we fire
         if let Some((eid, pos)) = self.beliefs.targetEnemy {
-            if position.distance(pos) < self.bombard_range {
+            if position.distance(pos) <= self.beliefs.bombard_range {
                 Bombard { target: eid }
             }
             // Otherwise we try to get closer
@@ -148,7 +144,7 @@ impl Leaf<Hunting, Combat> {
 }
 
 // Evade in the best direction based on other ships positions
-impl Leaf<Hunting, Evade> {
+impl<'a, M: Map> Leaf<'a, M, Hunting, Evade> {
     pub fn get_action(&mut self) -> Action {
         let Afloat { position, hull, .. } = self.ship_status else {
             return Hold;
@@ -196,7 +192,7 @@ impl Leaf<Hunting, Evade> {
 // - **Stay expiration:** When `stay` reaches `0` and we are mooreda at an island that has not gave us the Clue yet,
 //   in move_to_target it will be selected as the closest not "explored" yet and may cause an infinite loop if the island never give the clue and
 //   upper BT nodes do not change manually the target or switch node/state/behaviour
-impl Leaf<Gathering, Islands> {
+impl<'a, M: Map> Leaf<'a, M, Gathering, Islands> {
     pub fn get_action(&mut self) -> Action {
         let Afloat { position, .. } = self.ship_status else {
             return Hold;
@@ -274,7 +270,7 @@ impl Leaf<Gathering, Islands> {
     }
 }
 
-impl Leaf<Gathering, Alliances> {
+impl<'a, M: Map> Leaf<'a, M, Gathering, Alliances> {
     pub fn get_action(&mut self) -> Action {
         let Afloat { ally, .. } = self.ship_status else {
             return Hold;
@@ -302,7 +298,7 @@ impl Leaf<Gathering, Alliances> {
 
 // Here starts Declaration
 
-impl Leaf<Declaration, Claim> {
+impl<'a, M: Map> Leaf<'a, M, Declaration, Claim> {
     pub fn get_action(&mut self) -> Action {
         let Afloat { position, hull, .. } = self.ship_status else {
             return Hold;
@@ -365,7 +361,7 @@ impl Leaf<Declaration, Claim> {
     }
 
     // Decides whether to continue focusing on target or if it's necessary to heal
-    fn get_priority_and_target(&mut self, position: Cell, hull: u32, target: Cell) -> NavigationTarget {
+    fn get_priority_and_target(&self, position: Cell, hull: u32, target: Cell) -> NavigationTarget {
         let need_heal = hull <= self.beliefs.max_ships_hull / 2;
         let ofd = self.beliefs.other_failed_declarations;
 
@@ -389,25 +385,27 @@ impl Leaf<Declaration, Claim> {
     }
 }
 
-pub enum LeafState {
+pub enum LeafState<'a, M: Map> {
     // bombard ally to betray or get close to him cautiously
-    SabotageCombat(Leaf<Sabotage, Combat>),
+    SabotageCombat(Leaf<'a, M, Sabotage, Combat>),
     // Commit seppuku in a desperate situation in order not to give to enemies its clues
-    SabotageSeppuku(Leaf<Sabotage, Seppuku>),
+    SabotageSeppuku(Leaf<'a, M, Sabotage, Seppuku>),
     // Looks for clues in islands. Decide where to go and how many rounds to stay based on the 'targetIsland' in 'beliefs'
     // It can moor and move
-    GatheringIslands(Leaf<Gathering, Islands>),
-    // Break alliancies with liars, propose if is there someone to do so in 'to_ally' in 'beliefs' and accept a new alliance if not altready allied
-    GatheringAlliances(Leaf<Gathering, Alliances>),
+    GatheringIslands(Leaf<'a, M, Gathering, Islands>),
+    // Break alliancies with liars, propose if is there someone to do so in 'to_ally' in 'beliefs'
+    // and accept a new alliance if not altready allied
+    GatheringAlliances(Leaf<'a, M, Gathering, Alliances>),
     // Combat till death, bombard if 'targetEnemy' is visible otherwise move to last known position
-    HuntingCombat(Leaf<Hunting, Combat>),
+    HuntingCombat(Leaf<'a, M, Hunting, Combat>),
     // Tries to get in a portion of the map without enemies moving each round to the further neighbour cell from enemies. Don't try to heal
-    HuntingEvade(Leaf<Hunting, Evade>),
+    HuntingEvade(Leaf<'a, M, Hunting, Evade>),
     // Tries to declare at all costs whether we have isolated a 'treasure' cell or not with 'valid_treasure_cells'.
-    // If needed changes priority to healings and so move towards closest island and eventually moor on it since is better to win rather than loosing a cell before the goal due to being bombarded
-    DeclarationClaim(Leaf<Declaration, Claim>),
+    // If needed changes priority to healings and so move towards closest island
+    // and eventually moor on it since is better to win rather than loosing a cell before the goal due to being bombarded
+    DeclarationClaim(Leaf<'a, M, Declaration, Claim>),
     // Looks only for an island to heal and eventually moors on it if adjacent
-    DefensiveEvade(Leaf<Defensive, Evade>),
+    DefensiveEvade(Leaf<'a, M, Defensive, Evade>),
     // Break alliance to avoid being located and betrayed if in a bad situation
-    DefensiveAlliances(Leaf<Defensive, Alliances>),
+    DefensiveAlliances(Leaf<'a, M, Defensive, Alliances>),
 }
