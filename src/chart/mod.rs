@@ -1,5 +1,6 @@
 use geometry::{Cell, Map};
 use shared::{Params, Seed, ShipId};
+use std::collections::BTreeSet;
 
 // TODO Types to implement
 struct GenError {}
